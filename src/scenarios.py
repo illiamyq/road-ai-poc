@@ -1,6 +1,7 @@
 import gymnasium as gym
 import numpy as np
 import custom_env
+from observations import OBS_VARIANTS, ObsVariant
 from rules import make_env
 
 SCENARIOS = {
@@ -35,7 +36,14 @@ class SeedSplit(gym.Wrapper):
         return obs, info
 
 
-def make_scenario(name, ruleset="basic", split=None, config=None, order_seed=0, **kwargs):
+def make_scenario(name, ruleset="basic", split=None, config=None, order_seed=0, obs=None, **kwargs):
     cfg = {**SCENARIOS[name], **(config or {})}
+    goal = False
+    if obs is not None:
+        variant = OBS_VARIANTS[obs]
+        cfg["observation"] = dict(variant["obs"])
+        goal = variant["goal"]
     env = make_env(ruleset, env_id="custom-v0", config=cfg, **kwargs)
+    if obs is not None:
+        env = ObsVariant(env, goal)
     return env if split is None else SeedSplit(env, split, order_seed)
