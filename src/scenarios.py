@@ -5,8 +5,12 @@ from observations import OBS_VARIANTS, ObsVariant
 from rules import make_env
 
 SCENARIOS = {
-    "full": {"vehicles_count": 10, "ramp_vehicles": 1},
-    "full_dense": {"vehicles_count": 20, "ramp_vehicles": 2},
+    # inflow_rate: bots per second. w env chyba? mozna startowac dodawac w inflow ich wylacznie na start
+    "full": {"vehicles_count": 10, "ramp_vehicles": 1, "inflow_rate": 0.5},
+    "full_dense": {"vehicles_count": 20, "ramp_vehicles": 2, "inflow_rate": 1.0},
+    # stare wersje
+    "full_static": {"vehicles_count": 10, "ramp_vehicles": 1},
+    "full_dense_static": {"vehicles_count": 20, "ramp_vehicles": 2},
 }
 
 SEEDS = {

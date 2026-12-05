@@ -17,12 +17,15 @@ class RoadEnv(AbstractEnv):
         config = super().default_config()
         config.update({
             "observation": {"type": "Kinematics"},
-            "action": {"type": "DiscreteMetaAction"},
+            "action": {"type": "DiscreteMetaAction", "target_speeds": [10, 15, 20, 25, 30]},
             "lanes_count": 3,
             "speed_limit": 30,
             "layout": merge_exit_layout(),
             "vehicles_count": 10,
             "ramp_vehicles": 0,
+            "ramp_spawn": "random",
+            "inflow_rate": 0.0,
+            "despawn_behind": 200.0,
             "crossing_vehicles": 0,
             "crossing_gap": 25.0,
             "spawn_gap": 20.0,
@@ -39,6 +42,8 @@ class RoadEnv(AbstractEnv):
             "collision_reward": -1,
             "high_speed_reward": 0.3,
             "goal_reward": 1.0,
+            "goal_once": False,
+            "miss_reward": 0.0,
             "reward_speed_range": [20, 30],
             "exit_linger": 8.0,
         })
@@ -46,6 +51,7 @@ class RoadEnv(AbstractEnv):
 
     def _reset(self):
         self._success_time = None
+        self._goal_paid = False
         self._route_goal = None
         self._make_road()
         self._make_vehicles()
@@ -94,22 +100,27 @@ class RoadEnv(AbstractEnv):
                 lane_id = int(self.np_random.integers(cfg["lanes_count"]))
                 x = float(self.np_random.uniform(lo, hi))
                 if all(abs(x - p) > cfg["spawn_gap"] for p in placed[lane_id]):
-                    seg = next(s for s in info.corridor if s[2] <= x < s[3])
-                    speed = cfg["other_speed"] + float(self.np_random.uniform(-2.0, 2.0))
-                    vehicle = other.make_on_lane(
-                        road, (seg[0], seg[1], lane_id), longitudinal=x - seg[2], speed=speed
-                    )
-                    vehicle.plan_route_to(info.node)
-                    vehicle.enable_lane_change = cfg["bot_lane_changes"]
-                    vehicle.randomize_behavior()
-                    road.vehicles.append(vehicle)
+                    self._add_highway_bot(lane_id, x)
                     placed[lane_id].append(x)
                     break
 
         for rj, rk, length in info.ramps:
+            taken = [ego_start] if (ego_from, ego_to) == (rj, rk) else []
             for i in range(cfg["ramp_vehicles"]):
-                s = min(60.0 + i * 30.0, length - 10.0)
-                vehicle = other.make_on_lane(road, (rj, rk, 0), longitudinal=s, speed=20.0)
+                if cfg["ramp_spawn"] == "fixed":
+                    s, speed = min(60.0 + i * 30.0, length - 10.0), 20.0
+                else:
+                    # merge timing different per seed - random position on the ramp (ahead of or behind the ego)
+                    s, speed = None, 18.0 + float(self.np_random.uniform(0.0, 6.0))
+                    for _ in range(20):
+                        cand = float(self.np_random.uniform(0.0, length - 10.0))
+                        if all(abs(cand - t) > cfg["spawn_gap"] for t in taken):
+                            s = cand
+                            break
+                    if s is None:
+                        continue
+                taken.append(s)
+                vehicle = other.make_on_lane(road, (rj, rk, 0), longitudinal=s, speed=speed)
                 vehicle.target_speed = cfg["other_speed"]
                 vehicle.plan_route_to(info.node)
                 vehicle.randomize_behavior()
@@ -122,6 +133,41 @@ class RoadEnv(AbstractEnv):
                 vehicle = other.make_on_lane(road, (cx_from, cx_to, 0), longitudinal=s, speed=speed)
                 vehicle.randomize_behavior()
                 road.vehicles.append(vehicle)
+
+    def _add_highway_bot(self, lane_id, x):
+        cfg, info = self.config, self.layout_info
+        other = utils.class_from_path(cfg["other_vehicles_type"])
+        seg = next(s for s in info.corridor if s[2] <= x < s[3])
+        speed = cfg["other_speed"] + float(self.np_random.uniform(-2.0, 2.0))
+        vehicle = other.make_on_lane(
+            self.road, (seg[0], seg[1], lane_id), longitudinal=x - seg[2], speed=speed
+        )
+        vehicle.plan_route_to(info.node)
+        vehicle.enable_lane_change = cfg["bot_lane_changes"]
+        vehicle.randomize_behavior()
+        self.road.vehicles.append(vehicle)
+        return vehicle
+
+    def _update_traffic(self):
+        #   fix szczegolnie w ppo exploit malej prdkosci
+        # (all bots are spawned at reset i jadą i zdążąją odjechać, dlatego agentowi pozostaje pusty highway
+        cfg, info = self.config, self.layout_info
+        ego_x = float(self.vehicle.position[0])
+        behind = ego_x - cfg["despawn_behind"]
+        self.road.vehicles = [
+            v for v in self.road.vehicles
+            if v is self.vehicle or (behind <= v.position[0] < info.x - 5.0)
+        ]
+        if behind > 10.0:  # bug z nowymi botami
+            return
+        start = info.corridor[0]
+        arrivals = int(self.np_random.poisson(cfg["inflow_rate"] / cfg["policy_frequency"]))
+        for _ in range(arrivals):
+            lane_id = int(self.np_random.integers(cfg["lanes_count"]))
+            x = start[2] + float(self.np_random.uniform(0.0, 10.0))
+            lane = (start[0], start[1], lane_id)
+            if all(v.lane_index != lane or abs(v.position[0] - x) > cfg["spawn_gap"] for v in self.road.vehicles):
+                self._add_highway_bot(lane_id, x)
 
     def _on_exit_road(self):
         ex = self.layout_info.exit
@@ -142,7 +188,10 @@ class RoadEnv(AbstractEnv):
 
     def step(self, action):
         self._update_route()
-        return super().step(action)
+        result = super().step(action)
+        if self.config["inflow_rate"] > 0:
+            self._update_traffic()
+        return result
 
     def _success(self):
         if self._success_time is not None:
@@ -173,10 +222,15 @@ class RoadEnv(AbstractEnv):
     def _reward(self, action):
         speed = self.vehicle.speed * np.cos(self.vehicle.heading)
         scaled = np.clip(utils.lmap(speed, self.config["reward_speed_range"], [0, 1]), 0, 1)
+        goal = self._success()
+        if goal and self.config["goal_once"]:
+            # tez reward za sukces tylko po opuszczeniu generalnie mozna dodac dla roznych sytuacji
+            goal, self._goal_paid = not self._goal_paid, True
         return (
             self.config["collision_reward"] * self.vehicle.crashed
             + self.config["high_speed_reward"] * scaled
-            + self.config["goal_reward"] * self._success()
+            + self.config["goal_reward"] * goal
+            + self.config["miss_reward"] * self._missed()
         )
     def _info(self, obs, action):
         info = super()._info(obs, action)
