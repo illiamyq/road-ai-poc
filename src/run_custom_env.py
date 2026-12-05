@@ -4,7 +4,7 @@ import gymnasium as gym
 import highway_env
 import custom_env
 from PIL import Image, ImageDraw
-from rules import make_env
+from scenarios import SCENARIOS, make_scenario
 
 gym.register_envs(highway_env)
 
@@ -20,8 +20,10 @@ parser.add_argument("--pause", type=int, default=2)
 parser.add_argument("--seed", type=int, default=555)
 parser.add_argument("--episodes", type=int, default=10)
 parser.add_argument("--out-dir", default="outputs")
-parser.add_argument("--vehicles", type=int, default=10)
-parser.add_argument("--ramp-vehicles", type=int, default=1)
+parser.add_argument("--scenario", default="full", choices=list(SCENARIOS))
+parser.add_argument("--vehicles", type=int, default=None, help="override the scenario's vehicles_count")
+parser.add_argument("--ramp-vehicles", type=int, default=None, help="override the scenario's ramp_vehicles")
+parser.add_argument("--model", default=None, help="trained model, e.g. runs/<run>/best/best_model.zip")
 args = parser.parse_args()
 
 RULESET = args.ruleset
@@ -35,14 +37,19 @@ PAUSE = args.pause
 SEED = args.seed
 EPISODES = args.episodes
 OUT_DIR = args.out_dir
-TAG = f"{RULESET}_{POLICY}_seed{SEED}"
+render_mode = {"human": "human", "gif": "rgb_array", "none": None}[MODE]
+traffic = {}
+if args.vehicles is not None:
+    traffic["vehicles_count"] = args.vehicles
+if args.ramp_vehicles is not None:
+    traffic["ramp_vehicles"] = args.ramp_vehicles
+model_policy, obs_variant = None, None
+if args.model:
+    from evaluate import load_model
 
-env = make_env(
-    RULESET,
-    env_id="custom-v0",
-    config={"vehicles_count": args.vehicles, "ramp_vehicles": args.ramp_vehicles},
-    render_mode={"human": "human", "gif": "rgb_array", "none": None}[MODE],
-)
+    model_policy, obs_variant, POLICY = load_model(args.model)
+env = make_scenario(args.scenario, ruleset=RULESET, config=traffic, obs=obs_variant, render_mode=render_mode)
+TAG = f"{args.scenario}_{POLICY}_seed{SEED}"
 base = env.unwrapped
 frames = []
 label = ""
@@ -86,6 +93,8 @@ def outcome(info):
 
 
 def act():
+    if model_policy is not None:
+        return model_policy(obs, env)
     if POLICY == "random":
         return env.action_space.sample()
     actions = base.action_type.actions_indexes
