@@ -7,3 +7,5 @@ results/
 runs/
 .idea/
 .vscode/
+misc/
+*.log
