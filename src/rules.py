@@ -6,6 +6,7 @@ gym.register_envs(highway_env)
 RULESETS = {
     "none": None,
     "basic": {"max_speed": 25.0, "min_gap_s": 1.5, "w_gap": 0.2, "w_speed": 0.1, "w_pass": 0.1},
+    "soft": {"max_speed": 25.0, "min_gap_s": 1.5, "w_gap": 0.05, "w_speed": 0.05, "w_pass": 0.05},
 }
 
 
