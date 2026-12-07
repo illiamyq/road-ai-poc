@@ -130,6 +130,21 @@ def merge_exit_layout(before=150.0, converge=80.0, parallel=80.0, cruise=400.0, 
     ]
 
 
+def merge_layout(before=150.0, converge=80.0, parallel=120.0, tail=200.0):
+    return [
+        {"type": "ramp", "before": before, "converge": converge, "parallel": parallel},
+        {"type": "straight", "length": tail},
+    ]
+
+
+def exit_layout(approach=500.0, exit_length=150.0, tail=200.0):
+    return [
+        {"type": "straight", "length": approach},
+        {"type": "exit", "length": exit_length},
+        {"type": "straight", "length": tail},
+    ]
+
+
 def corridor_layout(crossings=5, approach=150.0, box=20.0, side_length=120.0):
     parts = []
     for _ in range(crossings):

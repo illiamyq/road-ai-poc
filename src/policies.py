@@ -26,7 +26,11 @@ def scripted_policy():
         lanes = base.config["lanes_count"]
         if layout.merge and idx == layout.merge:
             return actions["LANE_LEFT"]
-        if layout.exit and idx[:2] == (layout.exit["from"], layout.exit["to"]) and idx[2] == lanes - 1:
+        if (
+            layout.exit
+            and idx[:2] == (layout.exit["from"], layout.exit["to"])
+            and idx[2] < lanes
+        ):
             return actions["LANE_RIGHT"]
         return actions["IDLE"]
 

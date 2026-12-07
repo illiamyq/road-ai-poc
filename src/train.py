@@ -91,6 +91,7 @@ def main():
     parser.add_argument("--eval-every", type=int, default=20_000)
     parser.add_argument("--eval-episodes", type=int, default=20)
     parser.add_argument("--tag", default="")
+    parser.add_argument("--resume", default=None, help="Wznów trening z modelu .zip")
     args = parser.parse_args()
 
     name = f"{args.algo}_{args.scenario}_{args.obs}_{args.reward}_{args.ruleset}_s{args.seed}"
@@ -116,6 +117,7 @@ def main():
     config = {
         "run": name,
         "args": vars(args),
+        "resume_from": args.resume,
         "hyperparams": hp,
         "obs_dim": int(venv.observation_space.shape[0]),
         "torch_threads": 1,
@@ -132,13 +134,21 @@ def main():
     with open(os.path.join(run_dir, "config.json"), "w") as f:
         json.dump(config, f, indent=2)
 
-    model = ALGOS[args.algo](
-        "MlpPolicy", venv, seed=args.seed, device="cpu", tensorboard_log=os.path.join(run_dir, "tb"), **hp
-    )
+    if args.resume:
+        model = ALGOS[args.algo].load(
+            args.resume,
+            env=venv,
+            device="cpu",
+        )
+    else:
+        model = ALGOS[args.algo](
+            "MlpPolicy", venv, seed=args.seed, device="cpu",
+            tensorboard_log=os.path.join(run_dir, "tb"), **hp
+        )
     callback = EvalCallback(
         eval_env,
         n_eval_episodes=args.eval_episodes,
-        eval_freq=max(args.eval_every // args.n_envs, 1),
+        eval_freq=max(args.eval_every // args.n_envs, 1) if args.steps >= args.eval_every else 1,
         log_path=os.path.join(run_dir, "eval"),
         best_model_save_path=os.path.join(run_dir, "best"),
         deterministic=True,
@@ -146,7 +156,12 @@ def main():
     )
 
     start = time.perf_counter()
-    model.learn(total_timesteps=args.steps, callback=callback, tb_log_name="train")
+    model.learn(
+        total_timesteps=args.steps,
+        callback=callback,
+        tb_log_name="train",
+        reset_num_timesteps=not bool(args.resume),
+    )
     elapsed = time.perf_counter() - start
     model.save(os.path.join(run_dir, "final"))
 
