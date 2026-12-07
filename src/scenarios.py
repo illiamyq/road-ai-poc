@@ -3,8 +3,51 @@ import numpy as np
 import custom_env
 from observations import OBS_VARIANTS, ObsVariant
 from rules import make_env
+from road_layout import merge_layout, exit_layout, merge_exit_layout
 
 SCENARIOS = {
+    "merge_light": {
+        "layout": merge_layout(before=150.0, converge=80.0, parallel=120.0, tail=200.0),
+        "vehicles_count": 5,
+        "ramp_vehicles": 1,
+        "inflow_rate": 0.0,
+        "ego_speed": 20.0,
+    },
+    "merge_dense": {
+        "layout": merge_layout(before=150.0, converge=40.0, parallel=80.0, tail=200.0),
+        "vehicles_count": 15,
+        "ramp_vehicles": 2,
+        "inflow_rate": 0.5,
+        "ego_speed": 20.0,
+    },
+    "exit_light": {
+        "layout": exit_layout(approach=500.0, exit_length=150.0, tail=200.0),
+        "vehicles_count": 5,
+        "ramp_vehicles": 0,
+        "inflow_rate": 0.0,
+    },
+    "exit_dense": {
+        "layout": exit_layout(approach=400.0, exit_length=60.0, tail=150.0),
+        "vehicles_count": 20,
+        "ramp_vehicles": 0,
+        "inflow_rate": 0.5,
+    },
+    "jam": {
+        "layout": merge_exit_layout(
+            before=150.0,
+            converge=80.0,
+            parallel=80.0,
+            cruise=400.0,
+            exit_length=150.0,
+            tail=200.0,
+        ),
+        "vehicles_count": 30,
+        "ramp_vehicles": 3,
+        "inflow_rate": 1.0,
+        "ego_speed": 10.0,
+        "other_speed": 10.0,
+        "duration": 120,
+    },
     # inflow_rate: bots per second. w env chyba? mozna startowac dodawac w inflow ich wylacznie na start
     "full": {"vehicles_count": 10, "ramp_vehicles": 1, "inflow_rate": 0.5},
     "full_dense": {"vehicles_count": 20, "ramp_vehicles": 2, "inflow_rate": 1.0},

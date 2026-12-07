@@ -199,6 +199,8 @@ class RoadEnv(AbstractEnv):
         info = self.layout_info
         if info.exit is not None:
             reached = self._on_exit_road()
+        elif info.merge is not None:
+            reached = bool(self.vehicle.lane_index[:2] == info.merge[:2])
         else:
             reached = bool(self.vehicle.position[0] > info.x - self.config["arrival_margin"])
         if reached:
@@ -207,7 +209,17 @@ class RoadEnv(AbstractEnv):
 
     def _missed(self):
         ex = self.layout_info.exit
-        return bool(ex is not None and self.vehicle.position[0] > ex["end_x"] and not self._success())
+        if ex is not None:
+            return bool(self.vehicle.position[0] > ex["end_x"] and not self._success())
+        merge = self.layout_info.merge
+        if merge is not None:
+            seg = next(
+                (s for s in self.layout_info.corridor if s[:2] == merge[:2]),
+                None,
+            )
+            if seg is not None:
+                return bool(self.vehicle.position[0] > seg[3] and not self._success())
+        return False
 
     def _is_terminated(self):
         cfg = self.config

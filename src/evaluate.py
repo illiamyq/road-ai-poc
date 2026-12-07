@@ -69,12 +69,21 @@ def load_model(path):
     run_dir = os.path.dirname(os.path.abspath(path))
     if os.path.basename(run_dir) == "best":
         run_dir = os.path.dirname(run_dir)
-    with open(os.path.join(run_dir, "config.json")) as f:
-        args = json.load(f)["args"]
-    model = {"dqn": DQN, "ppo": PPO}[args["algo"]].load(path, device="cpu")
+    config_path = os.path.join(run_dir, "config.json")
+    if os.path.exists(config_path):
+        with open(config_path) as f:
+            args = json.load(f)["args"]
+        algo = args["algo"]
+        obs = args["obs"]
+    else:
+        name = os.path.basename(run_dir)
+        parts = name.split("_")
+        algo = parts[0] if parts else "dqn"
+        obs = next((p for p in parts if p in ("LIB", "O0", "O1", "O2")), "O2")
+    model = {"dqn": DQN, "ppo": PPO}[algo].load(path, device="cpu")
     which = "best" if os.path.basename(os.path.dirname(os.path.abspath(path))) == "best" else "final"
     label = f"{os.path.basename(run_dir)}_{which}"
-    return policies.sb3_policy(model), args["obs"], label
+    return policies.sb3_policy(model), obs, label
 
 
 def evaluate(policy_name, scenario, split, episodes, ruleset, rows, writer):

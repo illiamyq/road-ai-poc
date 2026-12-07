@@ -67,5 +67,22 @@ for split in ("train", "val", "test"):
     e1.close()
     e2.close()
 
+from policies import scripted_policy
+
+for name in ("merge_light", "merge_dense", "exit_light", "exit_dense"):
+    env = make_scenario(name, ruleset="none")
+    obs, info = env.reset(seed=30000)
+    policy = scripted_policy()
+    done = False
+    steps = 0
+    while not done and steps < 200:
+        obs, _, terminated, truncated, info = env.step(policy(obs, env))
+        done = terminated or truncated
+        steps += 1
+    passed = bool(info.get("success"))
+    ok &= passed
+    print(f"{name} scripted baseline: success={passed} steps={steps}")
+    env.close()
+
 print("PASS" if ok else "FAIL")
 sys.exit(0 if ok else 1)

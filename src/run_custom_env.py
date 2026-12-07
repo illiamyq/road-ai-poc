@@ -103,7 +103,11 @@ def act():
     lanes = base.config["lanes_count"]
     if layout.merge and idx == layout.merge:
         return actions["LANE_LEFT"]
-    if layout.exit and idx[:2] == (layout.exit["from"], layout.exit["to"]) and idx[2] == lanes - 1:
+    if (
+        layout.exit
+        and idx[:2] == (layout.exit["from"], layout.exit["to"])
+        and idx[2] < base.config["lanes_count"]
+    ):
         return actions["LANE_RIGHT"]
     return actions["IDLE"]
 
