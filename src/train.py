@@ -28,6 +28,18 @@ REWARD_PROFILES = {
         "high_speed_reward": 0.1,
         "reward_speed_range": [15, 30],
     },
+    "shaped_v2": {
+        "collision_reward": -5.0,
+        "goal_reward": 5.0,
+        "goal_once": True,
+        "miss_reward": -3.0,
+        "timeout_reward": -1.0,
+        "high_speed_reward": 0.2,
+        "reward_speed_range": [15, 25],
+        "slow_reward": -0.1,
+        "slow_speed": 15.0,
+        "slow_free_gap": 40.0,
+    },
 }
 UPDATE_RATIO = 0.25
 ALGOS = {"dqn": DQN, "ppo": PPO}

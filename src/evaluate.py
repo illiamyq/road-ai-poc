@@ -8,7 +8,7 @@ from scenarios import SEEDS, make_scenario
 
 FIELDS = [
     "scenario", "policy", "ruleset", "split", "seed", "outcome", "success", "crash", "miss",
-    "timeout", "return", "steps", "sim_time", "mean_speed", "v_gap", "v_speed", "v_pass", "min_headway",
+    "timeout", "return", "steps", "sim_time", "mean_speed", "v_gap", "v_speed", "v_pass", "min_headway", "slow_free",
 ]
 
 
@@ -34,7 +34,7 @@ def outcome(info):
 def run_episode(env, policy, seed):
     obs, info = env.reset(seed=seed)
     total, steps, done = 0.0, 0, False
-    speeds, viol, hw = [], {"gap": 0, "speed": 0, "pass": 0}, np.inf
+    speeds, viol, hw, slow = [], {"gap": 0, "speed": 0, "pass": 0}, np.inf, 0
     while not done:
         obs, reward, terminated, truncated, info = env.step(policy(obs, env))
         total += reward
@@ -43,6 +43,7 @@ def run_episode(env, policy, seed):
         for k, v in info.get("violations", {}).items():
             viol[k] += int(v)
         hw = min(hw, headway(env))
+        slow += int(getattr(env.unwrapped, "_slow_on_free_road", lambda: False)())
         done = terminated or truncated
     out = outcome(info)
     return {
@@ -60,6 +61,7 @@ def run_episode(env, policy, seed):
         "v_speed": viol["speed"],
         "v_pass": viol["pass"],
         "min_headway": hw if np.isfinite(hw) else "",
+        "slow_free": slow,
     }
 
 

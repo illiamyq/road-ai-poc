@@ -5,6 +5,12 @@ from observations import OBS_VARIANTS, ObsVariant
 from rules import make_env
 from road_layout import merge_layout, exit_layout, merge_exit_layout
 
+TRAFFIC = {
+    "moderate": {"vehicles_count": 8, "ramp_vehicles": 1, "density_target": 6},
+    "heavy": {"vehicles_count": 14, "ramp_vehicles": 2, "density_target": 10},
+}
+V2 = {"spawn_mode": "window", "bot_speed_range": [15, 28], "conflict_prob": 0.6, **TRAFFIC["moderate"]}
+
 SCENARIOS = {
     "merge_light": {
         "layout": merge_layout(before=150.0, converge=80.0, parallel=120.0, tail=200.0),
@@ -51,6 +57,10 @@ SCENARIOS = {
     # inflow_rate: bots per second. w env chyba? mozna startowac dodawac w inflow ich wylacznie na start
     "full": {"vehicles_count": 10, "ramp_vehicles": 1, "inflow_rate": 0.5},
     "full_dense": {"vehicles_count": 20, "ramp_vehicles": 2, "inflow_rate": 1.0},
+    "full_v2": {**V2},
+    "full_v3": {**V2, "sync_to_ego": True},
+    "full_v3_heavy": {**V2, "sync_to_ego": True, **TRAFFIC["heavy"]},
+    "full_v3_mix": {**V2, "sync_to_ego": True, "traffic_mix": {"moderate": 0.5, "heavy": 0.5}},
     # stare wersje
     "full_static": {"vehicles_count": 10, "ramp_vehicles": 1},
     "full_dense_static": {"vehicles_count": 20, "ramp_vehicles": 2},
@@ -83,8 +93,25 @@ class SeedSplit(gym.Wrapper):
         return obs, info
 
 
+class TrafficMix(gym.Wrapper):
+    def __init__(self, env, mix):
+        super().__init__(env)
+        self.levels, p = list(mix), np.array(list(mix.values()), dtype=float)
+        self.p = p / p.sum()
+        self.rng = np.random.default_rng()
+
+    def reset(self, *, seed=None, options=None):
+        rng = np.random.default_rng(seed) if seed is not None else self.rng
+        level = self.levels[int(rng.choice(len(self.levels), p=self.p))]
+        self.env.unwrapped.config.update(TRAFFIC[level])
+        obs, info = self.env.reset(seed=seed, options=options)
+        info["traffic"] = level
+        return obs, info
+
+
 def make_scenario(name, ruleset="basic", split=None, config=None, order_seed=0, obs=None, **kwargs):
     cfg = {**SCENARIOS[name], **(config or {})}
+    mix = cfg.pop("traffic_mix", None)
     goal = False
     if obs is not None:
         variant = OBS_VARIANTS[obs]
@@ -93,4 +120,6 @@ def make_scenario(name, ruleset="basic", split=None, config=None, order_seed=0, 
     env = make_env(ruleset, env_id="custom-v0", config=cfg, **kwargs)
     if obs is not None:
         env = ObsVariant(env, goal)
+    if mix:
+        env = TrafficMix(env, mix)
     return env if split is None else SeedSplit(env, split, order_seed)

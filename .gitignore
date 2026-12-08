@@ -9,3 +9,10 @@ runs/
 .vscode/
 misc/
 *.log
+
+# generated outputs (already committed ones stay tracked)
+*.gif
+*.csv
+*.xlsx
+!presentation/**/*.gif
+!presentation/**/summary.xlsx
